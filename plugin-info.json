@@ -1,0 +1,6 @@
+{
+  "title": "InkPad 手写板",
+  "author": "changxi4848",
+  "version": "1.8.0",
+  "description": "在当前对话侧栏书写公式、绘制图形，直接发送选区或整张画板，或按住 Shift 点击发送按钮放入草稿。"
+}

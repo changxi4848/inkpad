@@ -1,0 +1,13 @@
+{
+  "name": "changxi-inkpad",
+  "version": "1.8.0",
+  "type": "module",
+  "private": true,
+  "author": "changxi4848",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && node check.mjs"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/changxi4848/inkpad"
+}

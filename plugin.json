@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "changxi-inkpad",
+  "version": "1.8.0",
+  "description": "在当前对话侧栏书写公式、绘制图形，直接发送选区或整张画板，或按住 Shift 点击发送按钮放入草稿。",
+  "author": {
+    "name": "changxi4848"
+  },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "InkPad 手写板",
+        "developerName": "changxi4848",
+        "shortDescription": "手写公式和图形，发送选区或完整画板。"
+      }
+    }
+  },
+  "license": "MIT",
+  "repository": "https://github.com/changxi4848/inkpad"
+}

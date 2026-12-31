@@ -1,0 +1,428 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="author" content="@@author@@"><meta name="description" content="@@description@@"><title>@@title@@</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff5e9;font:14px system-ui;color:#20271f;overflow:hidden;user-select:none}
+canvas{display:block;width:100vw;height:100vh;touch-action:none;outline:none;cursor:crosshair}
+nav,aside,output{position:fixed;left:50%;transform:translateX(-50%);background:white;border:1px solid #2038180c;box-shadow:0 4px 20px #263c201a,0 1px 4px #263c200a;max-width:96vw}
+nav{top:clamp(6px,2vh,22px);display:flex;align-items:center;padding:4px;gap:clamp(2px,.8vw,10px);border-radius:50px}
+button{display:grid;place-items:center;cursor:pointer;background:transparent;color:inherit;border:0;border-radius:40px;height:40px;width:40px;flex:none}
+button:hover{background:#eff4eb}button.on{background:#cedfc6}button:disabled{opacity:.35}
+svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+#send{background:#304d2b;color:white}#ink i{border-radius:100%;background:black}
+aside{top:64px;padding:12px;border-radius:21px;display:flex;align-items:center;justify-content:center;width:max-content;flex-wrap:wrap;gap:5px;max-height:calc(100vh - 70px);overflow:auto}
+aside button{width:auto;min-width:38px;padding:0 10px}output{bottom:16px;padding:10px 15px;border-radius:24px;width:max-content;pointer-events:none}
+[hidden]{display:none!important}
+@media(max-width:510px){nav{gap:1px}nav button{width:28px;height:28px}}
+@media(max-width:390px){nav button{width:26px}}
+/*CSS*/
+</style>
+<canvas tabindex="0" aria-label="书写区"></canvas><nav></nav><dialog id="receipt"><b>上次发送</b>　点击关闭<img alt="上次发送的手写图片"></dialog><button id="orb" aria-expanded="false" hidden></button><aside hidden></aside><output hidden></output><div id="status">正在恢复…</div>
+<script>
+const $=s=>document.querySelector(s),c=$('canvas'),g=c.getContext('2d'),bar=$('nav'),menu=$('aside'),out=$('output')
+const colors=['#182019','#bc3933','#295eb0','#287348'],colorNames=['墨黑','朱红','深蓝','松绿']
+const orb=$('#orb')
+let autoFold=false,foldTimer,orbKey=''
+try{autoFold=localStorage.getItem('inkpad:toolbar')==='auto'}catch{}
+let tool='pen',color='#182019',width=2,paths=[],sel=new Set(),past=[],future=[],drag=null,zoom=1,x=0,y=0,space=false,clip=[],timer
+const icons={
+pen:['画笔 P','M3 21l3-12 10-6 5 5-6 10z M3 21l8-8 M13 5l6 6 M11 10a1.5 1.5 0 1 0 .01 3a1.5 1.5 0 1 0 -.01-3'],
+ink:['颜色与笔宽',''],line:['直线 L','M4 20L20 4'],erase:['橡皮 E','M3 14L14 3Q15 2 16 3L22 9L10 21H9L3 15Z M7 10L14 17 M10 21H21'],
+lasso:['套索 Q · 拖动选区','M6 17C-5 6 20-4 21 9Q22 17 9 17Q4 17 6 21Q9 23 11 20'],
+pan:['移动 H · 空格拖动','M7 12V5a1.6 1.6 0 0 1 3.2 0v6-8a1.6 1.6 0 0 1 3.2 0v8-6a1.6 1.6 0 0 1 3.2 0v7-4a1.6 1.6 0 0 1 3.2 0v7q0 7-7 7h-1Q8 22 5 17l-3-5q1-3 5 0Z'],
+undo:['撤销','M9 5L3 11l6 6 M3 11h11q7 0 7 8'],redo:['重做','M15 5l6 6-6 6 M21 11H10q-7 0-7 8'],
+more:['更多工具','M5 12h.1 M12 12h.1 M19 12h.1'],send:['发送选区或全部 · Ctrl+Enter','M12 20V4 M5 11l7-7 7 7']}
+function button(k){
+ const b=document.createElement('button');b.dataset.action=k;b.title=icons[k][0];b.setAttribute('aria-label',b.title)
+ b.innerHTML=k==='ink'?'<i></i>':'<svg viewBox="0 0 24 24"><path d="'+icons[k][1]+'"/></svg>'
+ if(k==='lasso')b.firstChild.style.strokeDasharray='3 3'
+ if(k==='more')b.firstChild.style.strokeWidth=3
+ b.onclick=e=>{
+ if(drag||!loaded)return
+ const sub={lasso:'selection',erase:'eraser',pen:'ink',line:'shapes',pan:'zoom'}[k]
+ if(tool===k&&sub){
+  c.focus()
+  if(menu.hidden||menu.dataset.key!==sub)popup(sub)
+  return
+ }
+ action(k,k==='send'&&e.shiftKey)
+ };return b
+}
+for(const k in icons){let b=button(k);b.id=k;bar.append(b)}
+function notify(t){out.textContent=t;out.hidden=false;clearTimeout(timer);timer=setTimeout(()=>out.hidden=true,2600)}
+function syncOrb(){
+ const k=space?'pan':tool
+ const signature=k+icons[k][1]+color
+ if(signature===orbKey)return
+ orbKey=signature
+ orb.replaceChildren($('#'+k+' svg').cloneNode(true))
+ orb.style.setProperty('--ink',color)
+ orb.title=(k==='line'?figures[figure][0]:icons[k][0].split(' ')[0])+' · '+colorNames[colors.indexOf(color)]+' · 展开工具栏'
+ orb.setAttribute('aria-label',orb.title)
+}
+function foldBar(fold){
+ clearTimeout(foldTimer)
+ const closed=autoFold&&fold
+ bar.classList.toggle('folded',closed)
+ bar.inert=closed
+ orb.hidden=!closed
+ syncOrb()
+ if(!closed)armFold()
+}
+function armFold(){
+ clearTimeout(foldTimer)
+ if(!autoFold||!orb.hidden)return
+ foldTimer=setTimeout(()=>{
+  if(!menu.hidden||bar.matches(':hover')||bar.matches(':focus-within'))return
+  foldBar(true)
+ },2800)
+}
+orb.onclick=e=>{foldBar(false);c.focus()}
+bar.addEventListener('pointerleave',armFold)
+bar.addEventListener('pointerenter',()=>clearTimeout(foldTimer))
+bar.addEventListener('focusout',armFold)
+new MutationObserver(armFold).observe(menu,{attributes:true,attributeFilter:['hidden']})
+foldBar(autoFold)
+function layout(){
+ for(const b of bar.children)b.hidden=false
+ for(const k of ['redo','undo','pan','line','lasso','ink','erase']){
+ if(bar.scrollWidth<=bar.clientWidth)break
+ $('#'+k).hidden=true
+ }
+ menu.hidden=true;render()
+}
+function action(k,draft=false){
+ if(drag||!loaded)return
+ c.focus()
+ if(['ink','more'].includes(k))return popup(k)
+ menu.hidden=true
+ if(k==='send')return exportImage(parent===window?(navigator.clipboard?.write&&window.ClipboardItem?'copy':'save'):draft?'draft':'send')
+ if(k==='undo'||k==='redo'){
+ const [a,b]=k==='undo'?[past,future]:[future,past]
+ if(a.length){const wasEmpty=!paths.length;b.push(paths);paths=a.pop();sel.clear();if(wasEmpty&&paths.length)fit();checkpoint()}
+ }else{tool=k;sel.clear()}
+ render()
+}
+function save(){past.push(paths);if(past.length>80)past.shift();future=[]}
+function chosen(){return sel.size?paths.filter(p=>sel.has(p)):paths}
+function box(list){
+ let l=Infinity,t=l,r=-l,b=r
+ for(const s of list)for(const [a,d] of s.pts){l=Math.min(l,a-s.w);r=Math.max(r,a+s.w);t=Math.min(t,d-s.w);b=Math.max(b,d+s.w)}
+ return [l,t,r-l,b-t]
+}
+function fit(){
+ if(!paths.length){x=y=0;zoom=1}else{
+ let [l,t,w,h]=box(paths);zoom=Math.max(.01,Math.min(3,(innerWidth-36)/w,(innerHeight-110)/h))
+ x=(innerWidth-w*zoom)/2-l*zoom;y=(innerHeight+64-h*zoom)/2-t*zoom}
+ render()
+}
+function scale(f,a=innerWidth/2,b=innerHeight/2){
+ let z=Math.min(32,Math.max(.01,zoom*f));x=a-(a-x)*z/zoom;y=b-(b-y)*z/zoom;zoom=z;render();notify((zoom*100).toFixed(zoom<.1?1:0)+'%')
+}
+function paint(ctx,s){
+ const pts=s.pts
+ ctx.beginPath();ctx.strokeStyle=s.col;ctx.lineWidth=s.w;ctx.lineCap=ctx.lineJoin='round'
+ ctx.moveTo(...pts[0])
+ if(s.kind==='dash')ctx.setLineDash([Math.max(6,4*s.w),Math.max(5,3*s.w)])
+ if(pts.length===1)ctx.lineTo(pts[0][0]+.001,pts[0][1])
+ else if(pts.length>2&&!s.kind){
+  for(let i=1;i<pts.length-1;i++){
+   const [u,v]=pts[i],[a,b]=pts[i+1]
+   ctx.quadraticCurveTo(u,v,(u+a)/2,(v+b)/2)
+  }
+  ctx.lineTo(...pts[pts.length-1])
+ }else for(let i=1;i<pts.length;i++)ctx.lineTo(...pts[i])
+ ctx.stroke()
+ if(s.kind==='dash')ctx.setLineDash([])
+}
+let hover=null
+function handles(){
+ if(!sel.size)return []
+ const [l,t,w,h]=box(chosen()),pad=7/zoom
+ return [[l-pad,t-pad],[l+w+pad,t-pad],[l+w+pad,t+h+pad],[l-pad,t+h+pad]]
+}
+function hit(p){
+ if(tool!=='lasso'||!sel.size||!p)return -1
+ const [rx,ry]=rotationPoint()
+ if(Math.hypot(p[0]-rx,p[1]-ry)*zoom<=11)return 4
+ return handles().findIndex(([a,b])=>Math.hypot(p[0]-a,p[1]-b)*zoom<=9)
+}
+const rubber=document.createElement('div')
+rubber.style.cssText='position:fixed;pointer-events:none;width:16px;height:16px;border-radius:50%;border:1.5px solid #243523;background:#ffffff55;box-shadow:0 0 0 1px white;transform:translate(-50%,-50%);z-index:3'
+rubber.hidden=true;document.body.append(rubber)
+const tipCursor=document.createElement('div')
+tipCursor.className='toolCursor';tipCursor.hidden=true;document.body.append(tipCursor)
+function cursor(e){
+ if(e)hover=e.pointerType==='touch'?null:[e.clientX,e.clientY]
+ const mode=drag?.mode||(space?'pan':tool)
+ rubber.hidden=mode!=='erase'||!hover
+ if(!rubber.hidden){rubber.style.left=hover[0]+'px';rubber.style.top=hover[1]+'px'}
+ tipCursor.hidden=true
+ if(mode==='rotate'){c.style.cursor='grabbing';return}
+ if(mode==='move'){c.style.cursor='grabbing';showTip('move');return}
+ if(mode==='lasso'||mode==='resize'){
+  if(e&&!drag)selectModifier=e.ctrlKey||e.metaKey?'subtract':e.shiftKey?'add':'replace'
+  const op=drag?.op??selectModifier
+  const pt=hover&&[(hover[0]-x)/zoom,(hover[1]-y)/zoom]
+  const i=drag?.corner??(!drag&&op==='replace'?hit(pt):-1)
+  if(i===4)c.style.cursor='grab'
+  else if(i>=0)c.style.cursor=i%2?'nesw-resize':'nwse-resize'
+  else if(!drag&&op==='replace'&&pt&&overSelection(...pt))c.style.cursor='grab'
+  else {c.style.cursor='none';showTip(drag?.shape??lassoShape,op)}
+  return
+ }
+ c.style.cursor=mode==='erase'?'none':mode==='pan'?(drag?'grabbing':'grab'):'crosshair'
+}
+c.onpointerleave=()=>{if(!drag){hover=null;cursor()}}
+c.onpointerenter=cursor
+function drawPaper(g){
+ const lit=drag?.mode==='lasso'?(drag.preview||sel):sel
+ if(lit.size){
+  for(const p of lit)paint(g,{...p,col:'#f5c454bc',w:p.w+7/zoom})
+  for(const p of lit)paint(g,{...p,col:'#ffffff',w:p.w+2.5/zoom})
+ }
+ for(const p of paths)paint(g,p)
+ g.save();g.setLineDash([5/zoom,4/zoom]);g.strokeStyle='#48845f';g.lineWidth=1/zoom
+ if(sel.size&&drag?.mode!=='lasso'){
+ const pts=handles(),[a,b]=pts[0]
+ g.strokeRect(a,b,pts[2][0]-a,pts[2][1]-b)
+ g.setLineDash([]);g.fillStyle='white';g.lineWidth=1.6/zoom
+ for(const [u,v] of pts){g.beginPath();g.arc(u,v,4.5/zoom,0,Math.PI*2);g.fill();g.stroke()}
+ drawRotation(g,pts)
+ }
+ if(drag?.mode==='lasso')paint(g,{kind:'outline',pts:drag.pts,col:drag.op==='subtract'?'#be5947':drag.op==='add'?'#217fbd':'#48845f',w:1/zoom})
+ g.restore()
+}
+function freezePan(m){
+ const w=innerWidth,h=innerHeight
+ const d=Math.min(devicePixelRatio,Math.sqrt(10000000/(9*w*h)),8000/(3*Math.max(w,h)))
+ const tile=document.createElement('canvas')
+ tile.width=Math.ceil(w*3*d);tile.height=Math.ceil(h*3*d)
+ const ctx=tile.getContext('2d')
+ ctx.setTransform(d*zoom,0,0,d*zoom,d*(x+w),d*(y+h))
+ drawPaper(ctx)
+ m.tile=tile;m.d=d;m.w=w;m.h=h
+}
+function paintPan(m){
+ if(m.raf)return
+ m.raf=requestAnimationFrame(()=>{
+  m.raf=0
+  if(drag!==m)return
+  g.resetTransform();g.clearRect(0,0,c.width,c.height)
+  g.drawImage(m.tile,(m.w+m.x-x)*m.d,(m.h+m.y-y)*m.d,innerWidth*m.d,innerHeight*m.d,0,0,c.width,c.height)
+ })
+}
+function releaseDrag(){
+ if(drag?.raf)cancelAnimationFrame(drag.raf)
+ if(drag?.layer)drag.layer.width=0
+ if(drag?.tile)drag.tile.width=0
+ drag=null;render();checkpoint()
+}
+function render(){
+ const d=density
+ g.resetTransform();g.clearRect(0,0,c.width,c.height);g.setTransform(d*zoom,0,0,d*zoom,d*x,d*y)
+ drawPaper(g)
+ for(const b of bar.children)b.classList.toggle('on',b.id===tool)
+ $('#undo').disabled=!past.length;$('#redo').disabled=!future.length
+ let i=$('#ink i');i.style.background=color;i.style.width=i.style.height=Math.min(24,3+width*2.45)+'px';$('#ink').title='笔宽 '+width+' px · 颜色与笔宽'
+ syncOrb()
+ cursor()
+}
+let density=1
+function resize(){
+ if(drag?.mode==='pinch')finishGesture()
+ if(!innerWidth||!innerHeight)return
+ if(drag?.mode==='pan'||drag?.layer)releaseDrag()
+ density=Math.min(devicePixelRatio||1,Math.sqrt(8000000/(innerWidth*innerHeight)),4096/Math.max(innerWidth,innerHeight))
+ c.width=Math.ceil(innerWidth*density);c.height=Math.ceil(innerHeight*density);layout()
+ if(paths.length&&!drag){let [l,t,w,h]=box(paths);if((l+w)*zoom+x>innerWidth||l*zoom+x<0||(t+h)*zoom+y>innerHeight||t*zoom+y<62)fit()}
+}
+onresize=resize;resize()
+const point=e=>[(e.clientX-x)/zoom,(e.clientY-y)/zoom]
+function inside([a,b],poly){
+ let hit=false
+ for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+ let [u,v]=poly[i],[r,s]=poly[j]
+ if((v>b)!==(s>b)&&a<(r-u)*(b-v)/(s-v)+u)hit=!hit
+ }return hit
+}
+function shift(p,a,b){return {...p,pts:p.pts.map(([u,v])=>[u+a,v+b])}}
+function erase([a,b]){
+ paths=paths.filter(s=>!s.pts.some(([u,v],i)=>{
+ let [r,t]=s.pts[i-1]||[u,v],dx=u-r,dy=v-t
+ let f=Math.min(1,Math.max(0,((a-r)*dx+(b-t)*dy)/(dx*dx+dy*dy||1)))
+ return Math.hypot(r+f*dx-a,t+f*dy-b)<8/zoom+s.w/2
+ }))
+}
+function beginStroke(e){
+ c.focus();menu.hidden=true;if(autoFold)foldBar(true);c.setPointerCapture(e.pointerId)
+ const p=point(e),[a,b]=p
+ let mode=space||e.button===1?'pan':e.button===5||e.button===2?'erase':tool
+ const penLine=mode==='pen'&&e.shiftKey
+ if(penLine)mode='line'
+ cursor(e)
+ const op=mode!=='lasso'?'replace':(e.ctrlKey||e.metaKey)?'subtract':e.shiftKey?'add':'replace'
+ const corner=mode==='lasso'&&op==='replace'?hit(p):-1
+ if(corner===4)mode='rotate'
+ else if(corner>=0)mode='resize'
+ else if(mode==='lasso'&&op==='replace'&&overSelection(a,b))mode='move'
+ if(op==='replace'&&!['move','pan','resize','rotate'].includes(mode))sel.clear()
+ drag={id:e.pointerId,mode,op,shape:lassoShape,pts:[p],sx:e.clientX,sy:e.clientY,x,y,base:paths,selected:sel}
+ if(mode==='pan'){freezePan(drag);cursor(e);return}
+ if(mode==='rotate'){
+  const [l,t,w,h]=box(chosen())
+  drag.cx=l+w/2;drag.cy=t+h/2
+  drag.startAngle=Math.atan2(b-drag.cy,a-drag.cx)
+ }
+ if(mode==='resize'){drag.corner=corner;drag.bounds=box(chosen())}
+ if(!['pan','lasso'].includes(mode))save()
+ if(mode==='pen'||mode==='line'){
+  if(mode==='line'){drag.figure=penLine?'line':figure;drag.penLine=penLine}
+  render()
+  drag.layer=document.createElement('canvas');drag.layer.width=c.width;drag.layer.height=c.height
+  drag.layer.getContext('2d').drawImage(c,0,0)
+  drag.stroke={pts:drag.pts,col:color,w:width,kind:drag.figure}
+  paths=[...paths,drag.stroke];paint(g,drag.stroke);return
+ }
+ if(mode==='erase')erase(p)
+ render()
+}
+c.oncontextmenu=e=>e.preventDefault()
+function move(e){
+ cursor(e)
+ const m=drag;if(!m||e.pointerId!==m.id)return
+ let dx=e.clientX-m.sx,dy=e.clientY-m.sy
+ if(m.mode==='pan'){x=m.x+dx;y=m.y+dy;paintPan(m);return}
+ else if(m.mode==='rotate'){
+  const [a,b]=point(e)
+  let theta=Math.atan2(b-m.cy,a-m.cx)-m.startAngle
+  if(e.shiftKey)theta=Math.round(theta*12/Math.PI)*Math.PI/12
+  const co=Math.cos(theta),si=Math.sin(theta)
+  sel=new Set()
+  paths=m.base.map(s=>{
+   if(!m.selected.has(s))return s
+   const q={...s,pts:s.pts.map(([u,v])=>[m.cx+(u-m.cx)*co-(v-m.cy)*si,m.cy+(u-m.cx)*si+(v-m.cy)*co])}
+   sel.add(q);return q
+  })
+ }else if(m.mode==='resize'){
+ const [l,t,w,h]=m.bounds,right=[1,2].includes(m.corner),bottom=m.corner>=2
+ const ax=right?l:l+w,ay=bottom?t:t+h
+ let fx=1+(right?dx:-dx)/(zoom*w),fy=1+(bottom?dy:-dy)/(zoom*h)
+ if(!e.shiftKey)fx=fy=(fx*w*w+fy*h*h)/(w*w+h*h)
+ fx=Math.min(100,Math.max(.04,fx));fy=Math.min(100,Math.max(.04,fy))
+ sel=new Set()
+ paths=m.base.map(s=>{
+ if(!m.selected.has(s))return s
+ const q={...s,w:s.w*Math.sqrt(fx*fy),pts:s.pts.map(([u,v])=>[ax+(u-ax)*fx,ay+(v-ay)*fy])}
+ sel.add(q);return q})
+ }else if(m.mode==='move'){
+ sel=new Set();paths=m.base.map(p=>{if(!m.selected.has(p))return p;let q=shift(p,dx/zoom,dy/zoom);sel.add(q);return q})
+ }else if(m.mode==='lasso'&&m.shape==='rect'){
+ const [a,b]=m.pts[0],[u,v]=point(e)
+ m.pts=[[a,b],[u,b],[u,v],[a,v],[a,b]]
+ }else if(m.mode==='line'){
+ m.stroke.pts=shapePoints(m.figure,m.pts[0],point(e),!m.penLine&&e.shiftKey,width)
+ }else{
+ let events=e.getCoalescedEvents?.();for(const v of events?.length?events:[e]){
+ if(m.mode==='erase')erase(point(v))
+ else {
+  const q=point(v),last=m.pts[m.pts.length-1]
+  if(Math.hypot(last[0]-q[0],last[1]-q[1])*zoom>.18)m.pts.push(q)
+ }
+ }}
+ if(m.layer){
+  if(!m.raf)m.raf=requestAnimationFrame(()=>{
+   m.raf=0
+   if(drag!==m)return
+   g.resetTransform();g.clearRect(0,0,c.width,c.height);g.drawImage(m.layer,0,0)
+   const d=density;g.setTransform(d*zoom,0,0,d*zoom,d*x,d*y)
+   paint(g,m.stroke)
+  })
+  return
+ }
+ if(m.mode==='lasso')m.preview=previewLasso(m)
+ render()
+}
+function endStroke(e){
+ if(drag?.id!==e.pointerId)return
+ move(e)
+ if(drag.mode==='lasso')sel=drag.preview||sel
+ releaseDrag()
+}
+
+c.onwheel=e=>{e.preventDefault();if(!drag)scale(Math.exp(-Math.max(-.18,Math.min(.18,e.deltaY*(e.deltaMode===1 ? .018 : e.deltaMode===2 ? .08 : .00076)))))}
+</script>
+<script>/*HOST_START*/const pending=new Map()
+let seq=0,ready=false,busy=false,origin='*'
+function post(req){parent.postMessage({jsonrpc:'2.0',...req},origin)}
+function request(method,params){
+ return new Promise((resolve,reject)=>{
+ const id=++seq
+ const timeout=setTimeout(()=>{pending.delete(id);reject(Error('timeout'))},15000)
+ pending.set(id,r=>{clearTimeout(timeout);if(r.error||r.result?.isError)reject(Error('failed'));else resolve(r.result)})
+ post({id,method,params})
+ })
+}
+if(parent!==window){
+ addEventListener('message',e=>{
+ if(e.source!==parent||e.data?.jsonrpc!=='2.0'||e.data.method||!pending.has(e.data.id))return
+ if(e.origin!=='null')origin=e.origin
+ pending.get(e.data.id)(e.data);pending.delete(e.data.id)
+ })
+ request('ui/initialize',{appInfo:{name:'@@title@@',version:'@@version@@'},appCapabilities:{},protocolVersion:'2026-01-26'}).then(r=>{
+ post({method:'ui/notifications/initialized',params:{}})
+ ready=!!r?.hostCapabilities
+ }).catch(()=>notify('未连接对话，无法直接发送'))
+ }else {const btn=$('#send');btn.title='复制图片 · Ctrl+Enter';btn.setAttribute('aria-label',btn.title)}
+/*HOST_END*/
+function raster(list){
+ let [l,t,w,h]=box(list)
+ const factor=Math.min(2,1568/Math.max(w,h),Math.sqrt(1400000/w/h))
+ let img=document.createElement('canvas')
+ img.width=Math.ceil(w*factor)+32;img.height=Math.ceil(h*factor)+32
+ const ctx=img.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,img.width,img.height)
+ ctx.setTransform(factor,0,0,factor,16-l*factor,16-t*factor)
+ for(const s of list)paint(ctx,s)
+ return img
+}
+async function exportImage(mode,cut=false){
+ if(busy||drag)return
+ if(!paths.length)return notify('请先书写')
+ const sentDoc=docId,strokes=chosen(),sentBounds=box(strokes),img=raster(strokes)
+ const internal=mode==='copy'&&sel.size>0
+ const verb=cut?'已剪切':'已复制'
+ if(internal){
+  clip=strokes.slice()
+  if(cut){removeSelection();checkpoint()}
+ }
+ if(mode==='save'){
+ let a=document.createElement('a');a.href=img.toDataURL();a.download='@@title@@-'+Date.now()+'.png';a.click();return
+ }
+ busy=true;$('#send').disabled=true
+ try{
+ 
+ /*MESSAGE_START*/if(mode==='send'||mode==='draft'){
+ if(!ready)return notify('未连接会话，未发送')
+ await request('ui/message',{role:'user',content:[{type:'image',mimeType:'image/png',data:img.toDataURL().split(',')[1]}],_meta:{'openai/message':{target:'active',send:mode==='send'}}})
+ if(mode==='draft'){notify('已放入对话框，尚未发送');return}
+ showSent(img,sentBounds,sentDoc)
+ try{await keepSent(await new Promise((resolve,reject)=>img.toBlob(blob=>blob?resolve(blob):reject(Error()))))}
+ catch{notify('已发送，本机留存失败')}
+
+ }else/*MESSAGE_END*/{
+ if(!navigator.clipboard?.write||!window.ClipboardItem){
+  notify(internal?'选区已保留在画板，系统复制不可用':'此设备无法复制图片，请用更多 › 保存 PNG')
+  return
+ }
+ const png=new Promise(resolve=>img.toBlob(resolve))
+ await navigator.clipboard.write([new ClipboardItem({'image/png':png})])
+ notify(internal?verb+'选区 · 可粘贴笔迹或 PNG':'已复制 PNG')
+ }
+ }catch(e){notify(mode==='draft'?'未确认写入草稿，请检查输入框':mode==='send'&&ready?'未确认发送，请检查对话，原稿已保留':internal?verb+'选区 · 画板内按 '+keys.paste+' 粘贴，系统剪贴板未确认':'系统剪贴板未确认，可从更多菜单保存 PNG')}
+ finally{busy=false;$('#send').disabled=false}
+}
+function removeSelection(){
+ if(!sel.size)return
+ save();paths=paths.filter(p=>!sel.has(p));sel.clear();render()
+}
+
+/*EXTRA*/
+</script></html>
