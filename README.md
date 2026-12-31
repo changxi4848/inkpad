@@ -1,33 +1,107 @@
-# InkPad 手写板 · 为 ChatGPT 设计
+# InkPad · 在 ChatGPT 右侧写公式，只发你想问的那一步
 
-想把一道题的推导发给 GPT，不必先敲一遍 LaTeX。用数位笔、鼠标或手指写下推导，框选卡住的那一步，就能把它作为图片发到当前对话。
+**左边跟 GPT 学，右边用笔算。** 写完点一下发送，手写图片就进入当前对话。只想问某个等式？框选那一行，其他演算留在画板上。
 
-**[打开网页版](https://changxi4848.github.io/inkpad/)** · [连接 ChatGPT](#chatgpt) · [快捷键](#keys) · [English](#english) · [MIT](LICENSE)
+[复制私有部署提示词](#sites) · [先试网页版](https://changxi4848.github.io/inkpad/) · [快捷键](#keys) · [English](#english)
 
-![InkPad 实际操作截图：用蓝色画出抛物线，用红色画出经过 (1,1) 的切线，并在右侧手写求导步骤](inkpad-tangent.png)
+![经济学示例：在对话右侧手写推导，框选 MR 等于 100 减 4Q，点击发送后左侧只收到这一行](inkpad-economics.gif)
 
-*示例：在同一张画板上画出函数图像，求出切点处的斜率，再写出切线方程。*
+*经济学 · 求边际收益。[查看静态图](inkpad-sidebar.png)。演示中右侧运行本仓库的手写板插件，左侧是模拟对话，显示插件实际传出的 PNG。真实客户端的入口、消息气泡和图片预览可能不同。*
 
-## 选一种用法
+## 卡在哪一步，就把哪一步发给 GPT
 
-|  | 独立网页版 | ChatGPT 插件 |
-| --- | --- | --- |
-| 开始使用 | [打开画板](https://changxi4848.github.io/inkpad/)，无需登录 | 自行部署 MCP 服务并连接支持交互组件的 ChatGPT 客户端 |
-| 把笔迹交给 GPT | 点击右上角复制按钮，然后在聊天框粘贴，也可以保存 PNG 后上传 | 点击发送，或按住 Shift 点击请求放入草稿 |
-| 发送范围 | 有选区时只复制选中的笔画，否则复制整张画板 | 有选区时只发送选中的笔画，否则发送整张画板 |
+学数学、经济学时，纸上几秒就能写完的积分、上下标和偏导，在聊天框里却要先想怎么打出来。InkPad 把草稿纸放在对话旁边，让你接着上一轮问题往下算。
 
-想离线使用？[下载源码](https://github.com/changxi4848/inkpad/archive/refs/heads/main.zip)，解压后双击 `index.html`。不需要启动服务器。如果浏览器限制图片复制，请使用 **更多 → 保存 PNG**。
+- **直接交答案**：没有选区时，点击右上角发送按钮，把整张画板的笔迹裁成图片发给当前对话。
+- **只问一行**：按 `Q` 框选，确认高亮范围后点击发送。上面的例子里，需求函数、成本和总收益都留在右侧，GPT 收到的图片里只有 `MR = 100 − 4Q`。
+- **先补一句问题**：按住 `Shift` 点击发送，图标变成剪贴板，图片先放进输入框。触屏可用「更多 → 放入对话框」。确认文字和图片后再发出。
 
-## 画图与选取
+![数学示例：右侧框选分部积分公式，Shift 点击后，左侧输入框同时放着手写图片和关于减号的问题](inkpad-draft.png)
 
-| 用坐标系画单位圆 | 只选中推导的最后一行 |
-| :--- | :--- |
-| ![雾蓝画板中的单位圆、三角函数投影和七种图形工具](inkpad-geometry.png) | ![象牙色画板中的完全平方公式，最后一行被框选并显示旋转手柄](inkpad-selection.png) |
-| 再点一次图形工具或再按一次 L，选择直线、虚线、箭头、矩形、圆形或两种坐标系。 | 用方框或自由套索圈选。拖动选区移动，拖角点缩放，拖圆形手柄旋转。 |
+*数学 · 分部积分。想问「这里为什么要减去后面的积分？」时，直接把这一步放进草稿，不用先敲 LaTeX。左侧为模拟输入框。*
 
-以上三张图均截自独立网页版。插件版工具栏右侧为发送按钮，具体呈现取决于宿主客户端。
+> **想用右侧栏和一键发送？请安装插件。**  [网页体验版](https://changxi4848.github.io/inkpad/)只能独立书写、复制和导出，无法连接你正在使用的对话。插件发送的是手写图片，不会先把笔迹转换为文本。
 
-**试试这样提问**：框选上图最后一行，配上「请解释中间的 2ab 从哪里来，画一个面积图说明」。InkPad 传递的是图片，手写内容不用先转成文字。
+<a id="sites"></a>
+
+## 和作者一样，用 ChatGPT Sites 部署私人版
+
+作者使用 **ChatGPT Sites 托管 MCP 服务**，再通过关联的私人插件打开侧栏。你可以在自己的账号下部署一份，无需租服务器、注册 Cloudflare 或让电脑一直开机。作者的私人插件不能通过网站链接直接安装，仓库也没有提供共用的公共 MCP 地址。
+
+**使用前提**：账号能创建和发布 ChatGPT Sites，也有创建及安装插件的权限。建议在具备这些工具的 ChatGPT 桌面端工作模式或 Codex 中操作。所在工作区的权限、客户端对侧栏及草稿的支持都会影响结果。[官方托管和安装说明](https://help.openai.com/en/articles/20001547-hosting-a-plugin-with-chatgpt-sites)
+
+### ① 把下面整段复制给自己的 ChatGPT 或 Codex
+
+```text
+请直接帮我把 https://github.com/changxi4848/inkpad 部署为我自己账号下的
+ChatGPT Sites 私有手写板插件。请执行部署和验证，不要只给我一篇教程。
+
+目标：在支持的 ChatGPT 客户端中，左边继续对话，右侧栏打开 InkPad。
+点击发送时，有选区只发所选笔迹，无选区发整张画板；Shift 点击放入草稿。
+
+1. 先检查你能否读取公开仓库、构建 Node.js 项目、创建并私有发布
+   ChatGPT Site、创建关联插件。如果缺少权限，明确告诉我缺哪一项、
+   怎样补齐。不要擅自改用公共托管、付费服务、本机常驻服务或修改客户端。
+2. 在独立目录获取仓库 main 分支，记录提交号。先检查构建脚本和服务端代码，
+   只使用本仓库需要的源码。不上传我电脑里的笔迹、备份、其他项目或密钥。
+3. 新建仅本人可见的 Site，保留项目原作者 changxi4848 和 MIT 许可。
+   使用新 Site 返回的项目 ID 配置 .openai/hosting.json，保留平台要求的
+   字段，在 capabilities 中声明 "mcp"。采用 Worker 服务端构建，不配置静态目录。
+4. 使用 Node.js 22 或更高版本，在仓库根目录运行 npm test。
+   使用生成的 dist/server/index.js 作为 Worker 入口，保留 POST /mcp、
+   open_inkpad 工具、thread 入口、交互式资源和 ui/message 消息桥。
+   不要把独立版 index.html 当作插件界面，也不要连接 mcp.json 的示例地址。
+5. 按 Sites 的标准流程校验、打包并私有发布。核对部署成功、可见范围、
+   MCP 连接和关联插件。复用 Sites 生成的插件，不要再创建重复插件。
+   展示安装卡片或实际安装入口；需要本人确认、登录或授权时让我完成该步骤。
+6. 安装后尝试在当前对话打开 InkPad。验证入口和画板加载，说明如何测试
+   整板发送、选区发送和 Shift 草稿。未经我确认，不要代我发送任何图片。
+   最后分别列出已验证和待验证的项目。不要把网站能打开当作插件安装成功。
+```
+
+如果助手无法读取 GitHub，可[下载源码 ZIP](https://github.com/changxi4848/inkpad/archive/refs/heads/main.zip) 并附在同一条消息中。这个 ZIP 是给助手构建的源码，不是直接安装包。
+
+### ② 安装自己的插件
+
+发布成功后，在关联插件卡片点击 **安装**，按提示完成连接。回到学习对话，用 `@` 选择 InkPad 并说「打开手写板」。如果客户端提供右侧栏「打开」入口，也可以从那里启动。
+
+### ③ 用两行公式验收
+
+在右侧分别写下 `P = 100 − 2Q` 和 `MR = 100 − 4Q`。框选第二行，按住 Shift 点击发送。**只有第二行应出现在输入框里，此时还没发送。** 移除草稿图片后，保留选区普通点击发送，检查当前对话收到的内容。取消选区再发送可测试整板。
+
+<details>
+<summary>排查：只能复制、没有入口，或消息只显示「共享内容」</summary>
+
+- **只能复制**：确认自己是从对话内的插件打开画板。直接访问 GitHub Pages、打开 HTML 文件或访问 Site 首页都不能验证对话桥接。
+- **没有插件卡片**：确认 Site 所有者已经发布带 MCP 能力的版本。让部署助手检查关联插件状态、工具列表和资源读取结果，再核对账号权限。
+- **能打开但没有右侧栏**：先通过 @ 调用。部分宿主只支持内嵌卡片，不能保证每台设备都显示相同入口。
+- **气泡只有共享提示**：请让 GPT 复述刚才图片中的公式，确认收到的是哪一行。若提示发送未确认，先检查对话，避免重复发送。
+
+</details>
+
+<details>
+<summary>开发者选项：自行托管 MCP，或只在本地运行网页</summary>
+
+使用 Node.js 22+ 运行 `npm test`，可生成独立画板 `index.html` 和 MCP Worker `dist/server/index.js`。离线绘图可直接打开仓库内的 `index.html`。
+
+若选择自行托管，可用 `npx wrangler dev` 本地预览。检查 `wrangler.json`、费用、限流和访问控制后，使用自己的 Cloudflare 账号运行 `npx wrangler login` 和 `npx wrangler deploy`。默认示例服务没有登录验证。
+
+按[官方快速入门](https://developers.openai.com/plugins/quickstart)连接你部署的 HTTPS 地址，末尾加 `/mcp`。接口使用 JSON-RPC POST，浏览器直接 GET 可能返回 405。GitHub Pages 不能运行这个接口。`plugin.json` 和 `mcp.json` 是[打包模板](https://developers.openai.com/plugins/build/plugins)，请替换示例地址。
+
+</details>
+
+<details>
+<summary>更多画板示例：函数切线、单位圆与选区调整</summary>
+
+![用坐标系和手写求导步骤画出抛物线的切线](inkpad-tangent.png)
+
+| 七种图形预设 | 框选、移动、缩放和旋转 |
+| --- | --- |
+| ![单位圆和图形工具](inkpad-geometry.png) | ![完全平方公式选区](inkpad-selection.png) |
+
+这三张截图来自独立网页版。
+
+</details>
 
 <a id="keys"></a>
 
@@ -55,51 +129,17 @@
 - **发送记录**：插件在本机保留最近 10 张直接发送的图片。发送或放入草稿会把图片交给对话客户端。独立版没有对话连接。
 - **防止丢稿**：清理站点数据、更换浏览器或结束隐私会话可能导致草稿丢失。重要笔迹请提前导出。
 
-<a id="chatgpt"></a>
-
-## 连接 ChatGPT（可选，需自行部署）
-
-本仓库提供 MCP 服务源码，**不提供公共 MCP 地址**。GitHub Pages 只托管独立画板，不能把在线体验链接当作 MCP 服务器地址。如果只是偶尔给 GPT 发公式，直接从网页版复制即可。
-
-### 1. 构建并测试
-
-安装 Node.js 22 或更高版本。在仓库根目录运行以下命令，构建和协议测试无需安装额外依赖。
-
-```sh
-npm test
-```
-
-生成的 `index.html` 是独立画板，`dist/server/index.js` 是 Worker 模块。可用 `npx wrangler dev` 预览。
-
-### 2. 部署到自己的服务器
-
-以 Cloudflare Workers 为例，先检查 `wrangler.json` 中的服务名称，确认账号、访问范围和计费设置。在自己的环境中运行：
-
-```sh
-npx wrangler login
-npx wrangler deploy
-```
-
-默认示例提供无登录验证的服务。部署者负责访问控制、限流和可能产生的费用。也可以使用兼容该 Worker 模块的托管环境。
-
-### 3. 添加并验证
-
-1. 复制部署得到的 HTTPS 地址，在末尾加上 `/mcp`。该接口接收 JSON-RPC POST 请求，直接在浏览器地址栏打开返回 405 属于预期行为。
-2. 在支持自定义 MCP 的 ChatGPT 账号中，按照[官方快速入门](https://developers.openai.com/plugins/quickstart)添加自己的服务器。仅在原样使用无认证示例时选择无身份验证。
-3. 创建并安装插件，在新对话里通过 `@` 选择它，请它打开手写板。先用不含隐私的例子测试框选、放入草稿和发送。部分客户端可能以内嵌卡片显示。
-
-`plugin.json` 与 `mcp.json` 是[插件打包模板](https://developers.openai.com/plugins/build/plugins)。打包前请将示例地址替换为自己的服务地址。仓库 ZIP 不能直接作为安装包使用。
-
 <a id="english"></a>
 
 ## English
 
-**InkPad is an independent handwriting and diagramming tool for ChatGPT.** Write equations, sketch graphs and select just the strokes you want to discuss.
+**Write in ChatGPT’s side panel and send just the step you want to discuss.** Work through a derivation with a pen, mouse or touch. Select one line and click Send to share it as a PNG in the current conversation. With no selection, the whole drawing is sent. Shift-click to put the image in a draft on supported clients.
 
-- **[Try the web board](https://changxi4848.github.io/inkpad/)** or open `index.html` offline. Copy your selection into chat or export a PNG. No account or backend is required for drawing.
-- **ChatGPT integration** requires a self-hosted MCP server and a compatible client. Run `npm test` with Node.js 22+, deploy the Worker, then connect its HTTPS `/mcp` endpoint. The GitHub Pages URL is not an MCP endpoint.
-- **Controls**: press P for the pen, L twice for shapes, Q for selection and E for the eraser. Pinch to zoom or drag with two fingers to pan.
-- **Storage**: drafts stay in local browser storage. Export JSON before switching devices or clearing site data. Sending an image or adding it to a draft shares it with the chat client.
+The demonstrations above use the real InkPad widget and a simulated chat that displays the PNG it receives.
+
+**The author uses ChatGPT Sites.** If your account has Sites publishing and plugin creation permissions, paste the [deployment prompt](#sites) into a tool-enabled ChatGPT or Codex session. It asks the assistant to build the Worker, privately publish a new Site with MCP enabled and help you install the linked plugin. You may need to approve installation and test sending yourself.
+
+The [standalone web board](https://changxi4848.github.io/inkpad/) supports copying and exporting, without chat integration. Drafts are stored locally. Export JSON before switching devices or clearing storage.
 
 ---
 
